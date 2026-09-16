@@ -182,8 +182,98 @@ func (p *Parser) ParseParenExpr() (node *ParenExpr, err error) {
 func (p *Parser) ParseExpr() (node *Expr, err error) { return nil, nil }
 
 func (p *Parser) ParseFuncCall() (node *FuncCall, err error) {
-	idenTk, err := p.matchToken(lx.IDENTIFIER)
+	funcCall := FuncCall{}
+	idenTk, err := p.ParseIdentifier()
 	if err != nil {
+		return nil, err
+	}
+	funcCall.Identifier = idenTk
+	_, err = p.matchToken(lx.LEFT_PAREN)
+	if err != nil {
+		return nil, err
+	}
+	next, err := p.lexer.PeekToken(0)
+	if err != nil {
+		return nil, err
+	}
+	if next.TkType != lx.RIGHT_PAREN {
+		argList, err := p.ParseArgList()
+		if err != nil {
+			return nil, err
+		}
+		funcCall.Args = argList
+	}
+	_, err = p.matchToken(lx.RIGHT_PAREN)
+	if err != nil {
+		return nil, err
+	}
+	return &funcCall, nil
+}
+
+func (p *Parser) ParseArgList() (node *ArgList, err error) {
+	arguments := []*Expr{}
+	expr, err := p.ParseExpr()
+	if err != nil {
+		return nil, err
+	}
+	arguments = append(arguments, expr)
+	for {
+		next, err := p.lexer.PeekToken(0)
+		if err != nil {
+			return nil, err
+		}
+		if next.TkType != lx.COMMA {
+			break
+		}
+		p.lexer.NextToken() // consume comma
+
+		nextArg, err := p.ParseExpr()
+		if err != nil {
+			return nil, err
+		}
+		arguments = append(arguments, nextArg)
+	}
+	return &ArgList{
+		astNode:   astNode{Position: expr.Position},
+		Arguments: arguments,
+	}, nil
+}
+
+func (p *Parser) ParsePower() (node *Power, err error) {
+	leftPrimary, err := p.ParsePrimary()
+	if err != nil {
+		return nil, err
+	}
+	power := Power{
+		LeftOperand: leftPrimary,
+	}
+	next, err := p.lexer.PeekToken(0)
+	if err != nil {
+		return nil, err
+	}
+	if next.TkType == lx.EXPO {
+		p.lexer.NextToken()
+		rightPower, err := p.ParsePower()
+		if err != nil {
+			return nil, err
+		}
+		power.RightOperand = rightPower
+	}
+	return &power, nil
+}
+
+func (p *Parser) ParseFactor() (node *Factor, err error) {
+	power, err := p.ParsePower()
+	if err != nil {
+		return nil, err
+	}
+	if err != nil {
+		return nil, err
+	}
+	powers := []*Power{power}
+	topFactor
+	for {
 
 	}
+
 }

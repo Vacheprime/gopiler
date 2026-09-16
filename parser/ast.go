@@ -36,6 +36,7 @@ type Integer struct {
 }
 
 func (i *Integer) valueLiteral() {}
+func (i *Integer) primary()      {}
 
 type Float struct {
 	astNode
@@ -43,6 +44,7 @@ type Float struct {
 }
 
 func (f *Float) valueLiteral() {}
+func (f *Float) primary()      {}
 
 type TypeDeclaration struct {
 	astNode
