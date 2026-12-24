@@ -55,7 +55,7 @@ type VarDeclaration struct {
 	astNode
 	TypeDecl   *TypeDeclaration
 	Identifier *Identifier
-	Value      ValueLiteral
+	Expr       *Expr
 }
 
 type Comparison struct {

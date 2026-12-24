@@ -43,14 +43,14 @@ func (p *Parser) ParseVarDeclaration() (node *VarDeclaration, err error) {
 	if err != nil {
 		return nil, err
 	}
-	value, err := p.ParseValueLiteral()
+	expr, err := p.ParseExpr()
 	if err != nil {
 		return nil, err
 	}
 	return &VarDeclaration{
 		TypeDecl:   declNode,
 		Identifier: identifier,
-		Value:      value,
+		Expr:       expr,
 		astNode: astNode{
 			Position: declNode.Position,
 		},
@@ -267,13 +267,7 @@ func (p *Parser) ParseFactor() (node *Factor, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err != nil {
-		return nil, err
-	}
-	powers := []*Power{power}
-	topFactor
-	for {
+	factor := Factor{LeftOperand: power}
 
-	}
-
+	return &factor, nil
 }
