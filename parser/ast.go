@@ -12,55 +12,54 @@ type astNode struct {
 
 func (a *astNode) Pos() lx.Position { return a.Position }
 
-type Primary interface {
-	Node
-	primary()
-}
-
-type ValueLiteral interface {
-	Node
-	Primary
-	valueLiteral()
-}
-
 type Identifier struct {
 	astNode
-	Name string
+	Name   string
+	SrcDef *TypeDef
 }
 
 func (i *Identifier) primary() {}
 
-type Integer struct {
-	astNode
-	Val int64
+// 3 types: ArrayDecl, StructDecl, PrimitiveDecl
+type TypeDef interface {
+	typeDefinition()
 }
 
-func (i *Integer) valueLiteral() {}
-func (i *Integer) primary()      {}
-
-type Float struct {
-	astNode
-	Val float64
+type PrimitiveDef struct {
+	PrimType PrimitiveT
+	Value    string
 }
 
-func (f *Float) valueLiteral() {}
-func (f *Float) primary()      {}
+func (pd PrimitiveDef) typeDefinition() {}
 
-type TypeDeclaration struct {
-	astNode
-	DataType DataType
+type ArrayDef struct {
+	ElemType *TypeDef // Data type of the elements of the array
+	size     *Expr    // Expression computing the size of the array
 }
 
-type VarDeclaration struct {
+func (ad ArrayDef) typeDefinition() {}
+
+type StructDef struct {
+	Name   string
+	Fields []*VarDecl
+}
+
+func (sd StructDef) typeDefinition() {}
+
+type FuncDef struct {
+	Name       string
+	ReturnType *TypeDef
+	Parameters []*VarDecl
+	Body       int // Body statements
+}
+
+func (fd FuncDef) typeDefinition() {}
+
+type VarDecl struct {
 	astNode
-	TypeDecl   *TypeDeclaration
+	VarType    *TypeDef
 	Identifier *Identifier
 	Expr       *Expr
-}
-
-type Comparison struct {
-	astNode
-	Cmp ComparisonType
 }
 
 type Expr struct {
@@ -70,36 +69,8 @@ type Expr struct {
 	RightOperand *Factor
 }
 
-func (e *Expr) primary() {}
-
-type Factor struct {
-	astNode
-	LeftOperand  *Power
-	Operator     MultiplicationOperator
-	RightOperand *Power
-}
-
-type Power struct {
-	LeftOperand  Primary
-	RightOperand *Power
-}
-
-type ParenExpr struct {
-	astNode
-	Expression *Expr
-}
-
-func (p *ParenExpr) primary() {}
-
 type FuncCall struct {
 	astNode
 	Identifier *Identifier
 	Args       *ArgList
-}
-
-func (f *FuncCall) primary() {}
-
-type ArgList struct {
-	astNode
-	Arguments []*Expr
 }

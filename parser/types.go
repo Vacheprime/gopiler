@@ -2,11 +2,11 @@ package parser
 
 import lx "github.com/Vacheprime/gopiler/lexer"
 
-type DataType int
+type PrimitiveT int
 
 const (
-	INTEGER_TYPE = DataType(lx.DTYPE_INT)
-	FLOAT_TYPE   = DataType(lx.DTYPE_FLOAT)
+	INTEGER_TYPE = PrimitiveT(lx.DTYPE_INT)
+	FLOAT_TYPE   = PrimitiveT(lx.DTYPE_FLOAT)
 )
 
 type ComparisonType int
