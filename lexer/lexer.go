@@ -17,6 +17,8 @@ const (
 	RIGHT_PAREN
 	LEFT_CURLY
 	RIGHT_CURLY
+	LEFT_BRACKET
+	RIGHT_BRACKET
 	INTEGER
 	FLOAT
 	ASSIGNMENT
@@ -36,6 +38,7 @@ const (
 	GREATER_EQ_THAN
 	LESS_EQ_THAN
 	COMMA
+	PERIOD
 
 	ERROR
 	EOF
@@ -49,6 +52,8 @@ var stringToTokenType map[string]TokenType = map[string]TokenType{
 	"RIGHT_PAREN":     RIGHT_PAREN,
 	"LEFT_CURLY":      LEFT_CURLY,
 	"RIGHT_CURLY":     RIGHT_CURLY,
+	"LEFT_BRACKET":    LEFT_BRACKET,
+	"RIGHT_BRACKET":   RIGHT_BRACKET,
 	"ASSIGNMENT":      ASSIGNMENT,
 	"NEWLINE":         NEWLINE,
 	"DTYPE_INT":       DTYPE_INT,
@@ -66,6 +71,15 @@ var stringToTokenType map[string]TokenType = map[string]TokenType{
 	"GREATER_EQ_THAN": GREATER_EQ_THAN,
 	"LESS_EQ_THAN":    LESS_EQ_THAN,
 	"COMMA":           COMMA,
+	"PERIOD":          PERIOD,
+}
+
+func IsPrimitiveDataType(t TokenType) bool {
+	return t == DTYPE_INT || t == DTYPE_FLOAT
+}
+
+func IsValueLiteral(t TokenType) bool {
+	return t == INTEGER || t == FLOAT
 }
 
 type Token struct {

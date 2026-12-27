@@ -18,6 +18,8 @@ LEFT_PAREN      [(]
 RIGHT_PAREN     [)]
 LEFT_CURLY      [\{]
 RIGHT_CURLY     [}]
+LEFT_BRACKET    [[]
+RIGHT_BRACKET   ]
 INTEGER         \d+
 FLOAT           \d+[.]\d+
 ASSIGNMENT      =
@@ -32,6 +34,7 @@ LESS_THAN       <
 GREATER_EQ_THAN >=
 LESS_EQ_THAN    <=
 COMMA           ,
+PERIOD          [.]
 DTYPE_INT       int
 DTYPE_FLOAT     float
 IDENTIFIER      [a-zA-Z]{word_char}*
