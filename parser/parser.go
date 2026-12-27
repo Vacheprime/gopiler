@@ -2,13 +2,15 @@ package parser
 
 import (
 	"errors"
-	"strconv"
 
 	lx "github.com/Vacheprime/gopiler/lexer"
 )
 
 var (
-	ErrUnexpectedToken error = errors.New("Unexpected token")
+	ErrUnexpectedToken error = errors.New("Unexpected token.")
+	ErrUndefinedIdent        = errors.New("Identifier is undefined.")
+	ErrInvalidType           = errors.New("The type specified is invalid.")
+	ErrIdentRedeclared       = errors.New("Identifier has already been declared.")
 )
 
 type Parser struct {
@@ -30,15 +32,19 @@ func (p *Parser) matchToken(tkType lx.TokenType) (tk *lx.Token, err error) {
 	return &next, nil
 }
 
-func (p *Parser) ParseVarDeclaration() (node *VarDeclaration, err error) {
-	declNode, err := p.ParseTypeDeclaration()
+func (p *Parser) ParseVarDeclaration() (node *VarDecl, err error) {
+	typeDef, err := p.ParseTypeDeclaration()
 	if err != nil {
 		return nil, err
 	}
-	identifier, err := p.ParseIdentifier()
+	ident, err := p.ParseIdentifier()
 	if err != nil {
 		return nil, err
 	}
+	if ident.SrcDef != nil {
+		return nil, ErrIdentRedeclared
+	}
+	ident.SrcDef = typeDef // Assign type to identifier.
 	_, err = p.matchToken(lx.ASSIGNMENT)
 	if err != nil {
 		return nil, err
@@ -47,34 +53,56 @@ func (p *Parser) ParseVarDeclaration() (node *VarDeclaration, err error) {
 	if err != nil {
 		return nil, err
 	}
-	return &VarDeclaration{
-		TypeDecl:   declNode,
-		Identifier: identifier,
+	return &VarDecl{
+		VarType:    typeDef,
+		Identifier: ident,
 		Expr:       expr,
-		astNode: astNode{
-			Position: declNode.Position,
-		},
 	}, nil
 }
 
-func (p *Parser) ParseTypeDeclaration() (node *TypeDeclaration, err error) {
-	next, err := p.lexer.NextToken()
+func (p *Parser) ParseTypeDeclaration() (typeDef TypeDef, err error) {
+	curr, err := p.lexer.NextToken()
 	if err != nil {
 		return nil, err
 	}
-	var isValid bool
-	var dType DataType
-	switch next.TkType {
-	case lx.DTYPE_FLOAT, lx.DTYPE_INT:
-		isValid = true
-		dType = DataType(next.TkType)
-	default:
-		isValid = false
-	}
-	if !isValid {
+
+	if lx.IsPrimitiveDataType(curr.TkType) {
+		typeDef = &PrimitiveDef{PrimType: PrimitiveT(curr.TkType)}
+	} else if curr.TkType == lx.IDENTIFIER {
+		typeDef = &NamedTypeDef{Name: curr.Repr}
+	} else {
 		return nil, ErrUnexpectedToken
 	}
-	return &TypeDeclaration{DataType: dType, astNode: astNode{Position: next.Pos}}, nil
+
+	next, err := p.lexer.PeekToken(0)
+	if err != nil {
+		return nil, err
+	}
+	if next.TkType == lx.LEFT_BRACKET {
+		arrDef, err := p.ParseArrayType()
+		if err != nil {
+			return nil, err
+		}
+		arrDef.ElemType = typeDef
+		typeDef = arrDef
+	}
+	return typeDef, nil
+}
+
+func (p *Parser) ParseArrayType() (node *ArrayDef, err error) {
+	_, err = p.matchToken(lx.LEFT_BRACKET)
+	if err != nil {
+		return nil, err
+	}
+	expr, err := p.ParseExpr()
+	if err != nil {
+		return nil, err
+	}
+	_, err = p.matchToken(lx.RIGHT_BRACKET)
+	if err != nil {
+		return nil, err
+	}
+	return &ArrayDef{ElemType: nil, Size: expr}, nil
 }
 
 func (p *Parser) ParseIdentifier() (node *Identifier, err error) {
@@ -83,191 +111,169 @@ func (p *Parser) ParseIdentifier() (node *Identifier, err error) {
 		return nil, err
 	}
 	return &Identifier{
-		Name:    idenTk.Repr,
 		astNode: astNode{Position: idenTk.Pos},
+		Name:    idenTk.Repr,
+		SrcDef:  nil, // Identifier with no definition yet.
 	}, nil
 }
 
-func (p *Parser) ParseValueLiteral() (node ValueLiteral, err error) {
-	value, err := p.lexer.PeekToken(0)
+func (p *Parser) ParseExpr() (node Expr, err error) {
+	expr, err := p.ParseFactor()
 	if err != nil {
 		return nil, err
 	}
-	switch value.TkType {
-	case lx.INTEGER:
-		p.lexer.NextToken() // consume
-		intVal, _ := strconv.ParseInt(value.Repr, 10, 64)
-		return &Integer{Val: intVal, astNode: astNode{Position: value.Pos}}, nil
-	case lx.FLOAT:
-		p.lexer.NextToken() // consume
-		floatVal, _ := strconv.ParseFloat(value.Repr, 64)
-		return &Float{Val: floatVal, astNode: astNode{Position: value.Pos}}, nil
-	}
-	return nil, ErrUnexpectedToken
-}
-
-func (p *Parser) ParseComparison() (node *Comparison, err error) {
-	cmpTk, err := p.lexer.PeekToken(0)
-	if err != nil {
-		return nil, err
-	}
-	switch cmpTk.TkType {
-	case lx.EQUAL, lx.GREATER_THAN, lx.GREATER_EQ_THAN, lx.LESS_THAN, lx.LESS_EQ_THAN:
-		p.lexer.NextToken()
-		return &Comparison{Cmp: ComparisonType(cmpTk.TkType), astNode: astNode{
-			Position: cmpTk.Pos,
-		}}, nil
-	}
-	return nil, ErrUnexpectedToken
-}
-
-func (p *Parser) ParsePrimary() (node Primary, err error) {
-	next, err := p.lexer.PeekToken(0)
-	if err != nil {
-		return nil, err
-	}
-	switch next.TkType {
-	case lx.LEFT_PAREN:
-		parenExpr, err := p.ParseParenExpr()
-		if err != nil {
-			return nil, err
-		}
-		return parenExpr, nil
-	case lx.IDENTIFIER:
-		after, err := p.lexer.PeekToken(1)
-		if err != nil {
-			return nil, err
-		}
-		if after.TkType == lx.LEFT_PAREN {
-			funcCall, err := p.ParseFuncCall()
-			if err != nil {
-				return nil, err
-			}
-			return funcCall, nil
-		} else {
-			iden, err := p.ParseIdentifier()
-			if err != nil {
-				return nil, err
-			}
-			return iden, nil
-		}
-	default:
-		valueLiteral, err := p.ParseValueLiteral()
-		if err != nil {
-			return nil, err
-		}
-		return valueLiteral, nil
-	}
-}
-
-func (p *Parser) ParseParenExpr() (node *ParenExpr, err error) {
-	lParen, err := p.matchToken(lx.LEFT_PAREN)
-	if err != nil {
-		return nil, err
-	}
-	expr, err := p.ParseExpr()
-	if err != nil {
-		return nil, err
-	}
-	_, err = p.matchToken(lx.RIGHT_PAREN)
-	if err != nil {
-		return nil, err
-	}
-	return &ParenExpr{
-		astNode:    astNode{Position: lParen.Pos},
-		Expression: expr,
-	}, nil
-}
-
-func (p *Parser) ParseExpr() (node *Expr, err error) { return nil, nil }
-
-func (p *Parser) ParseFuncCall() (node *FuncCall, err error) {
-	funcCall := FuncCall{}
-	idenTk, err := p.ParseIdentifier()
-	if err != nil {
-		return nil, err
-	}
-	funcCall.Identifier = idenTk
-	_, err = p.matchToken(lx.LEFT_PAREN)
-	if err != nil {
-		return nil, err
-	}
-	next, err := p.lexer.PeekToken(0)
-	if err != nil {
-		return nil, err
-	}
-	if next.TkType != lx.RIGHT_PAREN {
-		argList, err := p.ParseArgList()
-		if err != nil {
-			return nil, err
-		}
-		funcCall.Args = argList
-	}
-	_, err = p.matchToken(lx.RIGHT_PAREN)
-	if err != nil {
-		return nil, err
-	}
-	return &funcCall, nil
-}
-
-func (p *Parser) ParseArgList() (node *ArgList, err error) {
-	arguments := []*Expr{}
-	expr, err := p.ParseExpr()
-	if err != nil {
-		return nil, err
-	}
-	arguments = append(arguments, expr)
 	for {
 		next, err := p.lexer.PeekToken(0)
 		if err != nil {
 			return nil, err
 		}
-		if next.TkType != lx.COMMA {
+		if !(next.TkType == lx.SUM || next.TkType == lx.SUBTRACTION) {
 			break
 		}
-		p.lexer.NextToken() // consume comma
-
-		nextArg, err := p.ParseExpr()
+		p.lexer.NextToken()
+		nextExpr, err := p.ParseFactor()
 		if err != nil {
 			return nil, err
 		}
-		arguments = append(arguments, nextArg)
+		expr = &BinaryExpr{LeftOperand: expr, Operator: next.TkType, RightOperand: nextExpr}
 	}
-	return &ArgList{
-		astNode:   astNode{Position: expr.Position},
-		Arguments: arguments,
-	}, nil
+	return expr, nil
 }
 
-func (p *Parser) ParsePower() (node *Power, err error) {
-	leftPrimary, err := p.ParsePrimary()
+func (p *Parser) ParseFactor() (factor Expr, err error) {
+	factor, err = p.ParsePower()
 	if err != nil {
 		return nil, err
 	}
-	power := Power{
-		LeftOperand: leftPrimary,
+	for {
+		next, err := p.lexer.PeekToken(0)
+		if err != nil {
+			return nil, err
+		}
+		if !(next.TkType == lx.MULTIPLICATION || next.TkType == lx.DIVISION) {
+			break
+		}
+		p.lexer.NextToken()
+		nextFactor, err := p.ParsePower()
+		if err != nil {
+			return nil, err
+		}
+		factor = &BinaryExpr{LeftOperand: factor, Operator: next.TkType, RightOperand: nextFactor}
+	}
+	return factor, nil
+}
+
+func (p *Parser) ParsePower() (power Expr, err error) {
+	power, err = p.ParsePrimary()
+	if err != nil {
+		return nil, err
 	}
 	next, err := p.lexer.PeekToken(0)
 	if err != nil {
 		return nil, err
 	}
 	if next.TkType == lx.EXPO {
-		p.lexer.NextToken()
+		p.lexer.NextToken() // consume ^
+		power = &BinaryExpr{LeftOperand: power, Operator: next.TkType, RightOperand: nil}
 		rightPower, err := p.ParsePower()
 		if err != nil {
 			return nil, err
 		}
-		power.RightOperand = rightPower
+		if binExpr, ok := power.(*BinaryExpr); ok {
+			binExpr.RightOperand = rightPower
+		}
 	}
-	return &power, nil
+
+	return power, nil
 }
 
-func (p *Parser) ParseFactor() (node *Factor, err error) {
-	power, err := p.ParsePower()
+func (p *Parser) ParsePrimary() (primary Expr, err error) {
+	next, err := p.lexer.PeekToken(0)
 	if err != nil {
 		return nil, err
 	}
-	factor := Factor{LeftOperand: power}
+	tkType := next.TkType
+	switch {
+	case tkType == lx.LEFT_PAREN:
+		return p.ParseParenExpr()
+	case tkType == lx.IDENTIFIER:
+		return p.ParseVarOrCall()
+	case lx.IsValueLiteral(tkType):
+		p.lexer.NextToken()
+		primT := &PrimitiveDef{PrimType: LiteralToPrimitive[tkType]}
+		return &ValueLiteralExpr{ValueType: primT, Value: next.Repr}, nil
+	default:
+		return nil, ErrUnexpectedToken
+	}
+}
 
-	return &factor, nil
+func (p *Parser) ParseParenExpr() (expr Expr, err error) {
+	_, err = p.matchToken(lx.LEFT_PAREN)
+	if err != nil {
+		return nil, err
+	}
+	expr, err = p.ParseExpr()
+	if err != nil {
+		return nil, err
+	}
+	_, err = p.matchToken(lx.RIGHT_PAREN)
+	if err != nil {
+		return nil, err
+	}
+	return expr, err
+}
+
+func (p *Parser) ParseVarOrCall() (expr Expr, err error) {
+	ident, err := p.ParseIdentifier()
+	if err != nil {
+		return nil, err
+	}
+	next, err := p.lexer.PeekToken(0)
+	if err != nil {
+		return nil, err
+	}
+	// Parse as func call
+	if next.TkType == lx.LEFT_PAREN {
+		p.lexer.NextToken() // Consume
+		args := []Expr{}
+		for {
+			expr, err := p.ParseExpr()
+			if err != nil {
+				return nil, err
+			}
+			args = append(args, expr)
+			next, err = p.lexer.NextToken()
+			if err != nil {
+				return nil, err
+			}
+			if next.TkType == lx.COMMA {
+				continue
+			} else if next.TkType == lx.RIGHT_PAREN {
+				break
+			} else {
+				return nil, ErrUnexpectedToken
+			}
+		}
+		return &FuncCallExpr{Identifier: ident, Arguments: args}, nil
+	} else if next.TkType == lx.PERIOD {
+		p.lexer.NextToken()
+		fields := []*Identifier{}
+		for {
+			ident, err := p.ParseIdentifier()
+			if err != nil {
+				return nil, err
+			}
+			fields = append(fields, ident)
+
+			next, err = p.lexer.PeekToken(0)
+			if err != nil {
+				return nil, err
+			}
+			if next.TkType != lx.PERIOD {
+				break
+			}
+		}
+		return &VarExpr{Identifier: ident, Fields: fields}, nil
+	}
+	return &VarExpr{Identifier: ident, Fields: []*Identifier{}}, nil
 }

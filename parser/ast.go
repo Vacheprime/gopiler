@@ -15,7 +15,7 @@ func (a *astNode) Pos() lx.Position { return a.Position }
 type Identifier struct {
 	astNode
 	Name   string
-	SrcDef *TypeDef
+	SrcDef TypeDef // Source definition of the identifier
 }
 
 func (i *Identifier) primary() {}
@@ -25,16 +25,21 @@ type TypeDef interface {
 	typeDefinition()
 }
 
-type PrimitiveDef struct {
-	PrimType PrimitiveT
-	Value    string
+type NamedTypeDef struct {
+	Name string
 }
 
-func (pd PrimitiveDef) typeDefinition() {}
+func (ntd NamedTypeDef) typeDefinition() {}
+
+type PrimitiveDef struct {
+	PrimType PrimitiveT
+}
+
+func (pd *PrimitiveDef) typeDefinition() {}
 
 type ArrayDef struct {
-	ElemType *TypeDef // Data type of the elements of the array
-	size     *Expr    // Expression computing the size of the array
+	ElemType TypeDef // Data type of the elements of the array
+	Size     Expr    // Expression computing the size of the array
 }
 
 func (ad ArrayDef) typeDefinition() {}
@@ -48,7 +53,7 @@ func (sd StructDef) typeDefinition() {}
 
 type FuncDef struct {
 	Name       string
-	ReturnType *TypeDef
+	ReturnType TypeDef
 	Parameters []*VarDecl
 	Body       int // Body statements
 }
@@ -57,20 +62,48 @@ func (fd FuncDef) typeDefinition() {}
 
 type VarDecl struct {
 	astNode
-	VarType    *TypeDef
+	VarType    TypeDef
 	Identifier *Identifier
-	Expr       *Expr
+	Expr       Expr
 }
 
-type Expr struct {
-	astNode
-	LeftOperand  *Factor
-	Operator     AdditionOperator
-	RightOperand *Factor
+// Expr interface used to represent expression nodes.
+type Expr interface {
+	expr()
 }
 
-type FuncCall struct {
-	astNode
-	Identifier *Identifier
-	Args       *ArgList
+type BinaryExpr struct {
+	LeftOperand  Expr
+	Operator     lx.TokenType
+	RightOperand Expr
 }
+
+func (be BinaryExpr) expr() {}
+
+type UnaryExpr struct {
+	Operator lx.TokenType
+	Operand  Expr
+}
+
+func (ue UnaryExpr) expr() {}
+
+type ValueLiteralExpr struct {
+	ValueType *PrimitiveDef
+	Value     string
+}
+
+func (vle ValueLiteralExpr) expr() {}
+
+type VarExpr struct {
+	Identifier *Identifier
+	Fields     []*Identifier // For struct's member fields if any.
+}
+
+func (ve VarExpr) expr() {}
+
+type FuncCallExpr struct {
+	Identifier *Identifier
+	Arguments  []Expr
+}
+
+func (fce FuncCallExpr) expr() {}

@@ -9,6 +9,11 @@ const (
 	FLOAT_TYPE   = PrimitiveT(lx.DTYPE_FLOAT)
 )
 
+var LiteralToPrimitive map[lx.TokenType]PrimitiveT = map[lx.TokenType]PrimitiveT{
+	lx.INTEGER: INTEGER_TYPE,
+	lx.FLOAT:   FLOAT_TYPE,
+}
+
 type ComparisonType int
 
 const (
