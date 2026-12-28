@@ -18,8 +18,6 @@ type Identifier struct {
 	SrcDef TypeDef // Source definition of the identifier
 }
 
-func (i *Identifier) primary() {}
-
 // 3 types: ArrayDecl, StructDecl, PrimitiveDecl
 type TypeDef interface {
 	typeDefinition()

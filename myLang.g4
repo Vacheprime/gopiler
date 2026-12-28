@@ -24,13 +24,16 @@ LESS_EQ_THAN : '<=' ;
 COMMA: ',' ;
 DTYPE_INT : 'int' ;
 DTYPE_FLOAT : 'float' ;
+FUNCTION : 'function' ;
 IDENTIFIER : [a-zA-Z][a-zA-Z0-9_]* ;
 
 NEWLINE : '\r'? '\n' -> skip ;
 WHITESPACE : [ \t\f]+ -> skip ;
 
 // Parser rules
-program : statement* EOF;
+program : 
+    (statement* | func_declaration*) 
+    EOF;
 
 statement : 
     var_declaration SEMI_COLON
@@ -38,8 +41,13 @@ statement :
     | if_stmt
     ;
 
+block :
+    LEFT_CURLY statement* RIGHT_CURLY
+    ;
+
 var_declaration : type_declaration IDENTIFIER ASSIGNMENT expr;
-if_stmt : IF condition LEFT_CURLY statement* RIGHT_CURLY ;
+func_declaration : FUNCTION type_declaration IDENTIFIER LEFT_PAREN arg_list? RIGHT_PAREN block ; 
+if_stmt : IF condition block (ELSE IF condition block)* (ELSE block)?;
 
 condition : expr comparison expr ;
 
@@ -72,5 +80,5 @@ arg_list:
 
 func_call : IDENTIFIER LEFT_PAREN arg_list? RIGHT_PAREN ;
 comparison : EQUALS | GREATER_THAN | GREATER_EQ_THAN | LESS_THAN | LESS_EQ_THAN ;
-type_declaration : DTYPE_INT | DTYPE_FLOAT ;
+type_declaration : DTYPE_INT | DTYPE_FLOAT | IDENTIFIER;
 value_literal : INTEGER | FLOAT ;

@@ -1,7 +1,9 @@
 package parser
 
 import (
+	"errors"
 	"fmt"
+	"io"
 
 	lx "github.com/Vacheprime/gopiler/lexer"
 )
@@ -10,18 +12,40 @@ type Parser struct {
 	lexer lx.TokenStream
 }
 
+func (p *Parser) nextToken() (tk lx.Token, err error) {
+	tk, err = p.lexer.NextToken()
+	if err == nil {
+		return tk, nil
+	}
+	if errors.Is(err, io.EOF) {
+		return tk, NewSyntaxErr(err, "EOF", tk.Pos.Line, tk.Pos.Col)
+	}
+	return tk, NewSyntaxErr(err, "Unexpected IO error.", tk.Pos.Line, tk.Pos.Col)
+}
+
+func (p *Parser) peekToken(idx int) (tk lx.Token, err error) {
+	tk, err = p.lexer.PeekToken(idx)
+	if err == nil {
+		return tk, nil
+	}
+	if errors.Is(err, io.EOF) {
+		return tk, NewSyntaxErr(err, "EOF", tk.Pos.Line, tk.Pos.Col)
+	}
+	return tk, NewSyntaxErr(err, "Unexpected IO error.", tk.Pos.Line, tk.Pos.Col)
+}
+
 func NewParser(ts lx.TokenStream) Parser {
 	return Parser{lexer: ts}
 }
 
 func (p *Parser) matchToken(tkType lx.TokenType) (tk *lx.Token, err error) {
-	next, err := p.lexer.NextToken()
+	next, err := p.nextToken()
 	if err != nil {
-		return nil, NewSyntaxErr(err, LEXER_ERROR, "Unexpected lexer error.", -1, -1)
+		return nil, err
 	}
 	if next.TkType != tkType {
 		msg := fmt.Sprintf("Expected token type '%s', but got '%s'.", lx.TkTypeToString[tkType], lx.TkTypeToString[next.TkType])
-		return nil, NewSyntaxErr(ErrUnexpectedToken, UNEXPECTED_TOKEN, msg, next.Pos.Line, next.Pos.Col)
+		return nil, NewSyntaxErr(ErrUnexpectedToken, msg, next.Pos.Line, next.Pos.Col)
 	}
 	return &next, nil
 }
@@ -51,8 +75,10 @@ func (p *Parser) ParseVarDeclaration() (node *VarDecl, err error) {
 	}, nil
 }
 
+func (p *Parser) ParseFuncDeclaration() (node *FuncDef)
+
 func (p *Parser) ParseTypeDeclaration() (typeDef TypeDef, err error) {
-	curr, err := p.lexer.NextToken()
+	curr, err := p.nextToken()
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +91,7 @@ func (p *Parser) ParseTypeDeclaration() (typeDef TypeDef, err error) {
 		return nil, ErrUnexpectedToken
 	}
 
-	next, err := p.lexer.PeekToken(0)
+	next, err := p.peekToken(0)
 	if err != nil {
 		return nil, err
 	}
@@ -85,9 +111,16 @@ func (p *Parser) ParseArrayType() (node *ArrayDef, err error) {
 	if err != nil {
 		return nil, err
 	}
-	expr, err := p.ParseExpr()
+	next, err := p.peekToken(0)
 	if err != nil {
 		return nil, err
+	}
+	var expr Expr
+	if next.TkType != lx.RIGHT_BRACKET {
+		expr, err = p.ParseExpr()
+		if err != nil {
+			return nil, err
+		}
 	}
 	_, err = p.matchToken(lx.RIGHT_BRACKET)
 	if err != nil {
@@ -114,14 +147,14 @@ func (p *Parser) ParseExpr() (node Expr, err error) {
 		return nil, err
 	}
 	for {
-		next, err := p.lexer.PeekToken(0)
+		next, err := p.peekToken(0)
 		if err != nil {
 			return nil, err
 		}
 		if !(next.TkType == lx.SUM || next.TkType == lx.SUBTRACTION) {
 			break
 		}
-		p.lexer.NextToken()
+		p.nextToken()
 		nextExpr, err := p.ParseFactor()
 		if err != nil {
 			return nil, err
@@ -137,14 +170,14 @@ func (p *Parser) ParseFactor() (factor Expr, err error) {
 		return nil, err
 	}
 	for {
-		next, err := p.lexer.PeekToken(0)
+		next, err := p.peekToken(0)
 		if err != nil {
 			return nil, err
 		}
 		if !(next.TkType == lx.MULTIPLICATION || next.TkType == lx.DIVISION) {
 			break
 		}
-		p.lexer.NextToken()
+		p.nextToken()
 		nextFactor, err := p.ParsePower()
 		if err != nil {
 			return nil, err
@@ -159,12 +192,12 @@ func (p *Parser) ParsePower() (power Expr, err error) {
 	if err != nil {
 		return nil, err
 	}
-	next, err := p.lexer.PeekToken(0)
+	next, err := p.peekToken(0)
 	if err != nil {
 		return nil, err
 	}
 	if next.TkType == lx.EXPO {
-		p.lexer.NextToken() // consume ^
+		p.nextToken() // consume ^
 		power = &BinaryExpr{LeftOperand: power, Operator: next.TkType, RightOperand: nil}
 		rightPower, err := p.ParsePower()
 		if err != nil {
@@ -179,7 +212,7 @@ func (p *Parser) ParsePower() (power Expr, err error) {
 }
 
 func (p *Parser) ParsePrimary() (primary Expr, err error) {
-	next, err := p.lexer.PeekToken(0)
+	next, err := p.peekToken(0)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +223,7 @@ func (p *Parser) ParsePrimary() (primary Expr, err error) {
 	case tkType == lx.IDENTIFIER:
 		return p.ParseVarOrCall()
 	case lx.IsValueLiteral(tkType):
-		p.lexer.NextToken()
+		p.nextToken()
 		primT := &PrimitiveDef{PrimType: LiteralToPrimitive[tkType]}
 		return &ValueLiteralExpr{ValueType: primT, Value: next.Repr}, nil
 	default:
@@ -219,35 +252,36 @@ func (p *Parser) ParseVarOrCall() (expr Expr, err error) {
 	if err != nil {
 		return nil, err
 	}
-	next, err := p.lexer.PeekToken(0)
+	next, err := p.peekToken(0)
 	if err != nil {
 		return nil, err
 	}
 	// Parse as func call
 	if next.TkType == lx.LEFT_PAREN {
-		p.lexer.NextToken() // Consume
+		p.nextToken() // Consume
 		args := []Expr{}
-		for {
+		next, err = p.peekToken(0)
+		if err != nil {
+			return nil, err
+		}
+		for next.TkType != lx.RIGHT_PAREN {
 			expr, err := p.ParseExpr()
 			if err != nil {
 				return nil, err
 			}
 			args = append(args, expr)
-			next, err = p.lexer.NextToken()
+			next, err = p.nextToken()
 			if err != nil {
 				return nil, err
 			}
-			if next.TkType == lx.COMMA {
-				continue
-			} else if next.TkType == lx.RIGHT_PAREN {
-				break
-			} else {
-				return nil, ErrUnexpectedToken
+			if next.TkType != lx.RIGHT_PAREN && next.TkType != lx.COMMA {
+				msg := fmt.Sprintf("Expected comma or closing parenthesis, not %s", lx.TkTypeToString[next.TkType])
+				return nil, &SyntaxError{Cause: nil, Message: msg, Line: next.Pos.Line, Col: next.Pos.Col}
 			}
 		}
 		return &FuncCallExpr{Identifier: ident, Arguments: args}, nil
 	} else if next.TkType == lx.PERIOD {
-		p.lexer.NextToken()
+		p.nextToken()
 		fields := []*Identifier{}
 		for {
 			ident, err := p.ParseIdentifier()
@@ -256,7 +290,7 @@ func (p *Parser) ParseVarOrCall() (expr Expr, err error) {
 			}
 			fields = append(fields, ident)
 
-			next, err = p.lexer.PeekToken(0)
+			next, err = p.peekToken(0)
 			if err != nil {
 				return nil, err
 			}

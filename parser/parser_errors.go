@@ -28,5 +28,3 @@ func (se *SyntaxError) Unwrap() error {
 func NewSyntaxErr(cause error, msg string, line int, col int) *SyntaxError {
 	return &SyntaxError{Cause: cause, Message: msg, Line: line, Col: col}
 }
-
-func NewUnexpectedTokenErr()
