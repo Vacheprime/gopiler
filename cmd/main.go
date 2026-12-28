@@ -37,7 +37,7 @@ func main() {
 	}
 	dfa := powerset.BuildTableDFA(nfa)
 
-	input := "int a = 67;"
+	input := "int 1 = (67 * test(78, abc, a)) ^ 6 + 8;"
 	reader := io.NopCloser(strings.NewReader(input))
 	matcher := powerset.NewDFAMatcher(reader, dfa)
 	lx := lexer.NewLexer(matcher, defs)
@@ -46,6 +46,5 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Printf("%+v\n", node.TypeDecl)
 	fmt.Printf("%+v\n", node.Identifier)
 }

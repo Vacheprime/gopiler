@@ -1,16 +1,9 @@
 package parser
 
 import (
-	"errors"
+	"fmt"
 
 	lx "github.com/Vacheprime/gopiler/lexer"
-)
-
-var (
-	ErrUnexpectedToken error = errors.New("Unexpected token.")
-	ErrUndefinedIdent        = errors.New("Identifier is undefined.")
-	ErrInvalidType           = errors.New("The type specified is invalid.")
-	ErrIdentRedeclared       = errors.New("Identifier has already been declared.")
 )
 
 type Parser struct {
@@ -24,10 +17,11 @@ func NewParser(ts lx.TokenStream) Parser {
 func (p *Parser) matchToken(tkType lx.TokenType) (tk *lx.Token, err error) {
 	next, err := p.lexer.NextToken()
 	if err != nil {
-		return nil, err
+		return nil, NewSyntaxErr(err, LEXER_ERROR, "Unexpected lexer error.", -1, -1)
 	}
 	if next.TkType != tkType {
-		return nil, ErrUnexpectedToken
+		msg := fmt.Sprintf("Expected token type '%s', but got '%s'.", lx.TkTypeToString[tkType], lx.TkTypeToString[next.TkType])
+		return nil, NewSyntaxErr(ErrUnexpectedToken, UNEXPECTED_TOKEN, msg, next.Pos.Line, next.Pos.Col)
 	}
 	return &next, nil
 }
@@ -40,9 +34,6 @@ func (p *Parser) ParseVarDeclaration() (node *VarDecl, err error) {
 	ident, err := p.ParseIdentifier()
 	if err != nil {
 		return nil, err
-	}
-	if ident.SrcDef != nil {
-		return nil, ErrIdentRedeclared
 	}
 	ident.SrcDef = typeDef // Assign type to identifier.
 	_, err = p.matchToken(lx.ASSIGNMENT)

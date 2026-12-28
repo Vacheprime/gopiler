@@ -74,6 +74,8 @@ var stringToTokenType map[string]TokenType = map[string]TokenType{
 	"PERIOD":          PERIOD,
 }
 
+var TkTypeToString map[TokenType]string = invert(stringToTokenType)
+
 func IsPrimitiveDataType(t TokenType) bool {
 	return t == DTYPE_INT || t == DTYPE_FLOAT
 }
@@ -228,4 +230,12 @@ func (l *Lexer) mustGetSourceDefinition(matchLabels []string) (def Definition) {
 
 func isMatchMeaningless(m pw.ReMatch) bool {
 	return m.Match == ""
+}
+
+func invert(m map[string]TokenType) map[TokenType]string {
+	n := make(map[TokenType]string, len(m))
+	for key, value := range m {
+		n[value] = key
+	}
+	return n
 }
